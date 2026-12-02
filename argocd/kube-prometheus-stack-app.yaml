@@ -1,0 +1,65 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    # Git 저장소가 아니라 Helm 차트 저장소를 직접 지정
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 94.4.0
+    helm:
+      # 실습용(OrbStack 단일 노드)으로 가볍게 조정한 값
+      valuesObject:
+        prometheus:
+          prometheusSpec:
+            retention: 1d
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+            # release 라벨이 없는 ServiceMonitor/PodMonitor/Rule 도 모두 수집
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+
+        alertmanager:
+          alertmanagerSpec:
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+
+        grafana:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+
+        # 로컬 클러스터는 컨트롤 플레인 메트릭에 접근할 수 없어 Target이 DOWN으로 뜨므로 끔
+        kubeEtcd:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeProxy:
+          enabled: false
+
+        # OrbStack/Docker Desktop에서 호스트 루트 마운트 오류 방지
+        prometheus-node-exporter:
+          hostRootFsMount:
+            enabled: false
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      # CRD가 커서 client-side apply 시 "metadata.annotations: Too long" 에러 발생 → 필수
+      - ServerSideApply=true
